@@ -20,8 +20,8 @@ private final class AirPlay2Endpoint: @unchecked Sendable {
     let baseSeq: UInt16
 
     let backlogLock = NSLock()
-    var backlogSeqs = [UInt16](repeating: 0, count: 512)
-    var backlogPkts = [Data?](repeating: nil, count: 512)
+    var backlogSeqs = [UInt16](repeating: 0, count: 1024)
+    var backlogPkts = [Data?](repeating: nil, count: 1024)
 
     var retransmitRequests: UInt64 = 0
     var timingResponses: UInt64 = 0
@@ -58,7 +58,7 @@ private final class AirPlay2Endpoint: @unchecked Sendable {
     }
 
     func storeBacklog(seq: UInt16, packet: Data) {
-        let slot = Int(seq) & 511
+        let slot = Int(seq) & 1023
         backlogLock.lock()
         backlogSeqs[slot] = seq
         backlogPkts[slot] = packet
@@ -66,7 +66,7 @@ private final class AirPlay2Endpoint: @unchecked Sendable {
     }
 
     func fetchBacklog(seq: UInt16) -> Data? {
-        let slot = Int(seq) & 511
+        let slot = Int(seq) & 1023
         backlogLock.lock()
         defer { backlogLock.unlock() }
         return backlogSeqs[slot] == seq ? backlogPkts[slot] : nil
@@ -95,9 +95,12 @@ public final class AirPlay2Sender: @unchecked Sendable {
     public static let sampleRate: UInt64 = 44_100
     public static let framesPerPacket: Int = 352
     public static let packetDurationNanos: UInt64 = 7_981_859 // 352 / 44100 s
-    /// Send packets 40ms ahead of nominal RTP time so 2-hop Wi-Fi jitter never starves HomePod's playout buffer
-    /// (adds 0ms to end-to-end latency because HomePod strictly plays at dacRTP!).
-    private static let wifiPrefillNanos: UInt64 = 40_000_000
+    /// Send packets 65ms ahead of nominal RTP time so 2-hop Wi-Fi jitter & retransmits (0xD5 -> 0xD6)
+    /// always arrive well before HomePod's DAC playout deadline (adds 0ms to end-to-end latency!).
+    private static let wifiPrefillNanos: UInt64 = 65_000_000
+    /// Stagger Left & Right UDP transmits by 3.5 ms in stereo pair mode to halve peak Wi-Fi burst contention
+    /// (both packets still carry the exact same RTP timestamp -> 0ms phase shift!).
+    private static let stereoStaggerNanos: UInt64 = 3_500_000
 
     public let host: String
     public let port: UInt16
@@ -344,9 +347,9 @@ public final class AirPlay2Sender: @unchecked Sendable {
             throw err
         }
 
-        // Launch control & feedback threads per endpoint
+        // Launch control & feedback threads per endpoint (userInteractive so retransmit 0xD5 -> 0xD6 responds in <1ms)
         for ep in readyEndpoints {
-            spawnThread(name: "podpulse.ctrl.\(ep.isSecondary ? "R" : "L")", qos: .userInitiated) { [weak self] in
+            spawnThread(name: "podpulse.ctrl.\(ep.isSecondary ? "R" : "L")", qos: .userInteractive) { [weak self] in
                 self?.controlLoop(endpoint: ep)
             }
             spawnThread(name: "podpulse.fb.\(ep.isSecondary ? "R" : "L")", qos: .utility) { [weak self] in
@@ -764,11 +767,18 @@ public final class AirPlay2Sender: @unchecked Sendable {
                     let encL = try leftEP.cipher.seal(first: isFirstPkt, sequenceNumber: seqL, timestamp: ts, ssrc: leftEP.rtsp.sessionID, payload: leftPayload)
                     let encR = try rightEP.cipher.seal(first: isFirstPkt, sequenceNumber: seqR, timestamp: ts, ssrc: rightEP.rtsp.sessionID, payload: rightPayload)
 
-                    try leftEP.audioSocket.sendConnected(encL)
-                    try rightEP.audioSocket.sendConnected(encR)
-
                     leftEP.storeBacklog(seq: seqL, packet: encL)
                     rightEP.storeBacklog(seq: seqR, packet: encR)
+
+                    // Send Left immediately, then stagger Right by 3.5 ms to halve instantaneous Wi-Fi burst load
+                    // (both carry identical RTP timestamp `ts` so HomePod L & R stay sample-accurate!)
+                    try leftEP.audioSocket.sendConnected(encL)
+
+                    let staggerMach = (Self.stereoStaggerNanos &* denom) / numer
+                    mach_wait_until(mach_absolute_time() &+ staggerMach)
+                    guard isStreaming else { break }
+
+                    try rightEP.audioSocket.sendConnected(encR)
                 } else {
                     let payload = pipeline.readNextBigEndianPacket()
                     let ep = endpoints[0]

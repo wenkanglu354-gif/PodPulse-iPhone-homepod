@@ -6,7 +6,7 @@ import ReplayKit
 /// Captures system-wide iPhone app audio (`.audioApp`) and streams directly to either a single HomePod 2
 /// OR a synchronized Dual-HomePod 2 Stereo Pair (Left + Right phase-locked on one shared NTP/RTP clock!).
 final class SampleHandler: RPBroadcastSampleHandler {
-    private let pipeline = LowLatencyAudioPipeline(maxBufferedPackets: 12)
+    private let pipeline = LowLatencyAudioPipeline(maxBufferedPackets: 16)
     private var sender: AirPlay2Sender?
     private let store = SharedBridgeStore()
     private var includeMicrophone = false

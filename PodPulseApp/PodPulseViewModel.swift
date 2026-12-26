@@ -286,7 +286,7 @@ public final class PodPulseViewModel: ObservableObject {
         s.rightChannelTrimMs = Int(round(rightChannelTrimMs))
         let roundedOffset = Int(round(customSyncOffsetMs))
         s.syncOffsetMs = roundedOffset
-        s.maxRingPackets = roundedOffset <= -100 ? 10 : (roundedOffset <= -30 ? 12 : (roundedOffset <= 60 ? 16 : 22))
+        s.maxRingPackets = roundedOffset <= -70 ? 12 : (roundedOffset <= 10 ? 16 : 20)
         s.volumePercent = volumePercent
         s.pin = airPlayPin.isEmpty ? "3939" : airPlayPin
         s.includeMicrophoneInBroadcast = false

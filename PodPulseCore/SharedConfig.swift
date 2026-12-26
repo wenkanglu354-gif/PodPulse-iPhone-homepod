@@ -25,10 +25,10 @@ public enum LatencyPreset: String, CaseIterable, Codable, Identifiable, Sendable
 
     public var subtitle: String {
         switch self {
-        case .extreme: return "约 117 ms · 需 5GHz 极佳信号"
-        case .gaming: return "约 177 ms · 丝滑低延迟推荐"
-        case .balanced: return "约 237 ms · 零卡顿高稳定"
-        case .stable: return "约 417 ms · 复杂 Wi-Fi 防卡顿"
+        case .extreme: return "约 147 ms · 强 5GHz 信号"
+        case .gaming: return "约 207 ms · 双机立体声丝滑推荐"
+        case .balanced: return "约 297 ms · 复杂 Wi-Fi 零卡顿"
+        case .stable: return "约 417 ms · 弱网抗抖动"
         case .nativeComparison: return "约 1740 ms · 模拟原生延迟"
         }
     }
@@ -45,9 +45,9 @@ public enum LatencyPreset: String, CaseIterable, Codable, Identifiable, Sendable
 
     public var syncOffsetMs: Int {
         switch self {
-        case .extreme: return -120
-        case .gaming: return -60
-        case .balanced: return 0
+        case .extreme: return -90
+        case .gaming: return -30
+        case .balanced: return 60
         case .stable: return 180
         case .nativeComparison: return 1500
         }
@@ -59,11 +59,11 @@ public enum LatencyPreset: String, CaseIterable, Codable, Identifiable, Sendable
 
     public var maxRingPackets: Int {
         switch self {
-        case .extreme: return 10
-        case .gaming: return 12
-        case .balanced: return 16
-        case .stable: return 22
-        case .nativeComparison: return 24
+        case .extreme: return 12
+        case .gaming: return 16
+        case .balanced: return 20
+        case .stable: return 24
+        case .nativeComparison: return 26
         }
     }
 }

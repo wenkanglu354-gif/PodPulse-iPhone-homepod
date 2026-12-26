@@ -614,9 +614,11 @@ struct AdvancedSettingsSheet: View {
                 }
 
                 Section("连接状态") {
+                    LabeledContent("输入采样率", value: String(format: "%.1f kHz", vm.telemetry.inputSampleRate / 1000.0))
                     LabeledContent("传输速率", value: String(format: "%.1f pkt/s", vm.telemetry.packetsPerSecond))
                     LabeledContent("网络延迟", value: vm.telemetry.feedbackRTTMs > 0 ? String(format: "%.1f ms", vm.telemetry.feedbackRTTMs) : "--")
                     LabeledContent("丢包补发 / 缓冲", value: "\(vm.telemetry.retransmitRequests) 次 / \(vm.telemetry.bufferedPackets) 包")
+                    LabeledContent("欠载 / 溢出", value: "\(vm.telemetry.underrunPackets) / \(vm.telemetry.droppedOverflowPackets)")
                     Button("复制运行日志") {
                         vm.copyLogsToClipboard()
                     }
