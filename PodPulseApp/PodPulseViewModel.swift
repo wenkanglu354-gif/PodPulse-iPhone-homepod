@@ -21,6 +21,7 @@ public final class PodPulseViewModel: ObservableObject {
     @Published public var rightChannelTrimMs: Double = 0
 
     @Published public var isBroadcastRunning: Bool = false
+    @Published public var testingChannel: String? = nil
     @Published public var telemetry: StreamTelemetry = StreamTelemetry()
     @Published public var logs: [String] = []
     @Published public var toastMessage: String? = nil
@@ -31,6 +32,9 @@ public final class PodPulseViewModel: ObservableObject {
     private var broadcastWatchdogTimer: Timer?
     private var userManuallyPickedSingle: Bool = false
     private var toastTask: Task<Void, Never>?
+    private var testToneNonce: Int = 0
+    private var testToneChannel: String = ""
+    private var quickTestSender: AirPlay2Sender?
 
     public var isStereoPairSelected: Bool { selectedStereoPair != nil }
 
@@ -255,7 +259,91 @@ public final class PodPulseViewModel: ObservableObject {
         persistSettings()
     }
 
+    /// Plays a pleasant double-chime strictly on the currently-assigned Left ("L") or Right ("R") HomePod 2
+    /// so the user can immediately identify which physical speaker is Left vs Right (works both idle and mid-stream!).
+    public func testStereoChannel(_ side: String) {
+        guard let pair = selectedStereoPair else { return }
+        haptic(.medium)
+
+        // Determine which physical HomePod 2 corresponds to the requested side ("L" or "R")
+        let targetSpeaker: AirPlaySpeaker
+        if side == "L" {
+            targetSpeaker = swapStereoChannels ? pair.right : pair.left
+        } else {
+            targetSpeaker = swapStereoChannels ? pair.left : pair.right
+        }
+        let sideLabel = side == "L" ? "左侧" : "右侧"
+
+        if isBroadcastRunning {
+            // Inject directly into the live Stereo Pair stream (zero interruption!)
+            testToneNonce += 1
+            testToneChannel = side
+            persistSettings()
+            testingChannel = side
+            showToast("\(sideLabel)音箱（\(targetSpeaker.name)）正在发声")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+                if self?.testingChannel == side {
+                    self?.testingChannel = nil
+                }
+            }
+            return
+        }
+
+        // Idle mode: connect briefly to ONLY the target HomePod 2, chime, and cleanly disconnect
+        quickTestSender?.stop()
+        quickTestSender = nil
+        testingChannel = side
+        showToast("正在测试\(sideLabel)音箱（\(targetSpeaker.name)）...")
+
+        let testPipe = LowLatencyAudioPipeline(maxBufferedPackets: 12)
+        let vol = max(35.0, volumePercent) // ensure audible chime even if slider is low
+        let pinCode = airPlayPin
+        let engine = AirPlay2Sender(
+            host: targetSpeaker.host,
+            port: targetSpeaker.port,
+            speakerName: targetSpeaker.name,
+            pin: pinCode,
+            initialSyncOffsetMs: 0,
+            initialVolumePercent: vol,
+            pipeline: testPipe
+        )
+        quickTestSender = engine
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            do {
+                try engine.connectAndStart()
+                Thread.sleep(forTimeInterval: 0.25)
+                // Full stereo chime directly to ONLY the selected Left or Right speaker
+                testPipe.triggerTestSound(.tone440)
+                Thread.sleep(forTimeInterval: 1.05)
+                engine.stop()
+                DispatchQueue.main.async {
+                    if self?.quickTestSender === engine {
+                        self?.quickTestSender = nil
+                    }
+                    if self?.testingChannel == side {
+                        self?.testingChannel = nil
+                    }
+                }
+            } catch {
+                engine.stop()
+                DispatchQueue.main.async {
+                    if self?.quickTestSender === engine {
+                        self?.quickTestSender = nil
+                    }
+                    if self?.testingChannel == side {
+                        self?.testingChannel = nil
+                    }
+                    self?.showToast("\(sideLabel)试音失败：\(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
     public func prepareForGlobalBroadcast() {
+        quickTestSender?.stop()
+        quickTestSender = nil
+        testingChannel = nil
         haptic(.medium)
         persistSettings()
         if !isBroadcastRunning {
@@ -284,6 +372,8 @@ public final class PodPulseViewModel: ObservableObject {
         }
         s.swapStereoChannels = swapStereoChannels
         s.rightChannelTrimMs = Int(round(rightChannelTrimMs))
+        s.testToneNonce = testToneNonce
+        s.testToneChannel = testToneChannel
         let roundedOffset = Int(round(customSyncOffsetMs))
         s.syncOffsetMs = roundedOffset
         s.maxRingPackets = roundedOffset <= -70 ? 12 : (roundedOffset <= 10 ? 16 : 20)

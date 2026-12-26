@@ -126,10 +126,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
 
     private func startLiveSettingsSync() {
         let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
-        timer.schedule(deadline: .now() + 1.0, repeating: 1.0)
+        timer.schedule(deadline: .now() + 0.3, repeating: 0.25)
         timer.setEventHandler { [weak self] in
             guard let self, let engine = self.sender, engine.isStreaming else { return }
-            guard let latest = LocalConfigBridgeServer.fetchSettingsFromMainApp(timeoutMs: 120) else { return }
+            guard let latest = LocalConfigBridgeServer.fetchSettingsFromMainApp(timeoutMs: 80) else { return }
 
             if latest.syncOffsetMs != self.activeSettings.syncOffsetMs {
                 self.activeSettings.syncOffsetMs = latest.syncOffsetMs
@@ -147,6 +147,12 @@ final class SampleHandler: RPBroadcastSampleHandler {
             if latest.rightChannelTrimMs != self.activeSettings.rightChannelTrimMs {
                 self.activeSettings.rightChannelTrimMs = latest.rightChannelTrimMs
                 engine.updateRightChannelTrim(ms: latest.rightChannelTrimMs)
+            }
+            if latest.testToneNonce != self.activeSettings.testToneNonce && latest.testToneNonce > 0 {
+                self.activeSettings.testToneNonce = latest.testToneNonce
+                self.activeSettings.testToneChannel = latest.testToneChannel
+                let sound: LowLatencyAudioPipeline.TestSound = (latest.testToneChannel == "R") ? .rightOnlyTone : .leftOnlyTone
+                self.pipeline.triggerTestSound(sound)
             }
             self.includeMicrophone = latest.includeMicrophoneInBroadcast
         }

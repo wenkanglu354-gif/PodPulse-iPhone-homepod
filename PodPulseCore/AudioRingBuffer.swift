@@ -466,14 +466,41 @@ public final class LowLatencyAudioPipeline: @unchecked Sendable {
 
     public func triggerTestSound(_ sound: TestSound, onFirstPacketEmit: (() -> Void)? = nil) {
         let sr = Self.targetSampleRate
-        let frames = Int(sr * 0.35)
+        let frames = Int(sr * 0.65)
         var buf = [Int16](repeating: 0, count: frames * 2)
+
+        // Pleasant warm harmonic double-chime (G4 -> D5 for Left, A4 -> E5 for Right)
+        let f1: Double = (sound == .rightOnlyTone) ? 440.0 : 392.0
+        let f2: Double = (sound == .rightOnlyTone) ? 659.25 : 587.33
+
         for i in 0..<frames {
             let t = Double(i) / sr
-            let env = max(0.0, min(min(1.0, t / 0.01), min(1.0, (0.35 - t) / 0.04)))
-            let v = Self.floatToInt16(Float(sin(2.0 * .pi * 440.0 * t) * env * 0.55))
-            buf[i * 2] = v
-            buf[i * 2 + 1] = v
+            var sample = 0.0
+            // First warm bell note (0.00 .. 0.35s)
+            if t < 0.35 {
+                let attack = min(1.0, t / 0.008)
+                let decay = exp(-t * 9.5)
+                sample += (sin(2.0 * .pi * f1 * t) * 0.78 + sin(2.0 * .pi * f1 * 2.0 * t) * 0.16) * attack * decay
+            }
+            // Second warm bell note (0.16 .. 0.65s)
+            if t >= 0.16 {
+                let dt = t - 0.16
+                let attack = min(1.0, dt / 0.008)
+                let decay = exp(-dt * 8.0)
+                sample += (sin(2.0 * .pi * f2 * dt) * 0.78 + sin(2.0 * .pi * f2 * 2.0 * dt) * 0.16) * attack * decay
+            }
+            let v = Self.floatToInt16(Float(sample * 0.62))
+            switch sound {
+            case .leftOnlyTone:
+                buf[i * 2] = v
+                buf[i * 2 + 1] = 0
+            case .rightOnlyTone:
+                buf[i * 2] = 0
+                buf[i * 2 + 1] = v
+            default:
+                buf[i * 2] = v
+                buf[i * 2 + 1] = v
+            }
         }
         lock.lock()
         overlaySamples = buf

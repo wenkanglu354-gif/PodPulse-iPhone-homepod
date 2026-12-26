@@ -182,6 +182,8 @@ public struct SharedStreamSettings: Codable, Sendable {
     public var rightSpeakerName: String = ""
     public var swapStereoChannels: Bool = false
     public var rightChannelTrimMs: Int = 0
+    public var testToneNonce: Int = 0
+    public var testToneChannel: String = ""
 
     public var syncOffsetMs: Int = LatencyPreset.gaming.syncOffsetMs
     public var maxRingPackets: Int = LatencyPreset.gaming.maxRingPackets

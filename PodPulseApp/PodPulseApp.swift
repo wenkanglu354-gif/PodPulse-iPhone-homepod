@@ -384,40 +384,73 @@ struct MainConsoleView: View {
                         .buttonStyle(.plain)
 
                         if isSelected {
-                            ZStack {
-                                HStack {
-                                    Text("L: \(leftName)")
-                                        .font(.caption2.weight(.medium))
-                                        .foregroundStyle(inkSecondary)
-                                        .lineLimit(1)
-                                    Spacer()
-                                    Text("R: \(rightName)")
-                                        .font(.caption2.weight(.medium))
-                                        .foregroundStyle(inkSecondary)
-                                        .lineLimit(1)
-                                }
+                            VStack(spacing: 8) {
+                                ZStack {
+                                    HStack {
+                                        Button {
+                                            vm.testStereoChannel("L")
+                                        } label: {
+                                            HStack(spacing: 4) {
+                                                Image(systemName: vm.testingChannel == "L" ? "speaker.wave.3.fill" : "speaker.wave.2")
+                                                    .font(.system(size: 11, weight: .semibold))
+                                                Text("测左 · \(leftName)")
+                                                    .font(.caption2.weight(.semibold))
+                                                    .lineLimit(1)
+                                            }
+                                            .foregroundStyle(vm.testingChannel == "L" ? .white : inkPrimary)
+                                            .padding(.horizontal, 9)
+                                            .padding(.vertical, 6)
+                                            .background(vm.testingChannel == "L" ? inkPrimary : cardColor)
+                                            .clipShape(Capsule())
+                                            .shadow(color: .black.opacity(0.05), radius: 4, y: 1)
+                                        }
+                                        .buttonStyle(.plain)
 
-                                Button {
-                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
-                                        vm.toggleSwapStereoChannels()
+                                        Spacer()
+
+                                        Button {
+                                            vm.testStereoChannel("R")
+                                        } label: {
+                                            HStack(spacing: 4) {
+                                                Text("测右 · \(rightName)")
+                                                    .font(.caption2.weight(.semibold))
+                                                    .lineLimit(1)
+                                                Image(systemName: vm.testingChannel == "R" ? "speaker.wave.3.fill" : "speaker.wave.2")
+                                                    .font(.system(size: 11, weight: .semibold))
+                                            }
+                                            .foregroundStyle(vm.testingChannel == "R" ? .white : inkPrimary)
+                                            .padding(.horizontal, 9)
+                                            .padding(.vertical, 6)
+                                            .background(vm.testingChannel == "R" ? inkPrimary : cardColor)
+                                            .clipShape(Capsule())
+                                            .shadow(color: .black.opacity(0.05), radius: 4, y: 1)
+                                        }
+                                        .buttonStyle(.plain)
                                     }
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: "arrow.left.arrow.right")
-                                            .font(.system(size: 11, weight: .semibold))
-                                        Text("切换左右声道")
-                                            .font(.caption2.weight(.semibold))
+
+                                    // Center-locked L/R swap pill — never shifts horizontally!
+                                    Button {
+                                        withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                                            vm.toggleSwapStereoChannels()
+                                        }
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            Image(systemName: "arrow.left.arrow.right")
+                                                .font(.system(size: 11, weight: .semibold))
+                                            Text("互换")
+                                                .font(.caption2.weight(.semibold))
+                                        }
+                                        .foregroundStyle(inkPrimary)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(cardColor)
+                                        .clipShape(Capsule())
+                                        .shadow(color: .black.opacity(0.05), radius: 4, y: 1)
                                     }
-                                    .foregroundStyle(inkPrimary)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
-                                    .background(cardColor)
-                                    .clipShape(Capsule())
-                                    .shadow(color: .black.opacity(0.05), radius: 4, y: 1)
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
+                                .padding(.top, 2)
                             }
-                            .padding(.top, 2)
                         }
                     }
                     .padding(12)
